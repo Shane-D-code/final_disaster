@@ -1,0 +1,68 @@
+# Render Blueprint for SenseSafe Disaster Management System
+# This file defines all services for deployment on Render
+
+services:
+  # PostgreSQL Database
+  - type: pserv
+    name: sensesafe-db
+    env: docker
+    plan: free
+    databases:
+      - name: sensesafe
+        databaseName: sensesafe
+        user: sensesafe
+
+  # Backend Service (Spring Boot)
+  - type: web
+    name: sensesafe-backend
+    env: java
+    plan: free
+    buildCommand: cd backend && mvn clean package -DskipTests
+    startCommand: cd backend && java -jar target/sensesafe-backend-0.0.1-SNAPSHOT.jar
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: sensesafe-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: SPRING_PROFILES_ACTIVE
+        value: prod
+      - key: ML_SERVICE_URL
+        fromService:
+          type: web
+          name: sensesafe-ml-service
+          property: host
+      - key: PORT
+        value: 8080
+
+  # ML Service (Python Flask)
+  - type: web
+    name: sensesafe-ml-service
+    env: python
+    plan: free
+    buildCommand: cd backend/ml-service && pip install -r requirements.txt
+    startCommand: cd backend/ml-service && python app.py
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: 5000
+      - key: PYTHON_VERSION
+        value: 3.11.0
+
+  # Frontend (React/Vite)
+  - type: web
+    name: sensesafe-frontend
+    env: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm run preview -- --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: VITE_API_URL
+        fromService:
+          type: web
+          name: sensesafe-backend
+          property: host
+      - key: NODE_VERSION
+        value: 18
